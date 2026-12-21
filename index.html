@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>水果狀態即時監測網頁（雲端版）</title>
+  <title>水果狀態即時監測網頁</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -16,8 +16,8 @@
       margin-left: auto;
       margin-right: auto;
     }
-    h1 { font-size: 1.45rem; margin: 4px 0 6px; }
-    .sync-bar { font-size: 0.82rem; color: #666; margin-bottom: 12px; }
+    h1 { font-size: 1.45rem; margin: 4px 0 4px; }
+    .sync-bar { font-size: 0.8rem; color: #666; margin-bottom: 12px; }
     .banner {
       border-radius: 14px;
       padding: 16px 18px;
@@ -48,22 +48,33 @@
     .val   { font-size: 1.65rem; font-weight: 700; margin: 6px 0 4px; color: #111; }
     .sub   { font-size: 0.82rem; color: #777; }
     .panel-title { font-size: 1rem; font-weight: 700; margin-bottom: 10px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
     button {
-      width: 100%;
       border: none;
       border-radius: 9px;
-      padding: 12px 14px;
+      padding: 11px 14px;
       font-size: 0.95rem;
       font-weight: 600;
-      margin-bottom: 8px;
-      text-align: left;
       cursor: pointer;
+      transition: background 0.15s;
     }
-    .btn-gray  { background: #e8eaed; color: #222; }
-    .btn-green { background: #2e7d32; color: #fff; }
-    .btn-blue  { background: #1976d2; color: #fff; }
-    .msg-box   { font-size: 0.85rem; color: #1565c0; font-weight: 600; margin-top: 4px; min-height: 1.2em; }
-    .meta      { font-size: 0.82rem; color: #666; line-height: 1.5; margin-top: 6px; }
+    .btn-block   { width: 100%; margin-bottom: 8px; text-align: left; }
+    .btn-gray    { background: #e8eaed; color: #222; }
+    .btn-green   { background: #2e7d32; color: #fff; }
+    .btn-blue    { background: #1976d2; color: #fff; }
+    .btn-primary { background: #37474f; color: #fff; }
+    .btn-warn    { background: #ed6c02 !important; color: #fff !important; }
+    input[type="text"], input[type="password"], input[type="date"], input[type="number"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      margin-bottom: 8px;
+    }
+    .meta { font-size: 0.82rem; color: #666; line-height: 1.5; }
+    .hint-warn { color: #d84315; font-weight: 600; margin-top: 4px; }
+    .msg-box { font-size: 0.85rem; color: #1565c0; font-weight: 600; margin-top: 6px; min-height: 1.2em; }
   </style>
 </head>
 <body>
@@ -71,24 +82,24 @@
   <div id="syncBar" class="sync-bar">雲端同步中...</div>
 
   <div id="banner" class="banner lv0">
-    <div id="stText" class="banner-title">連線雲端中...</div>
-    <div id="stReason" class="banner-desc">正在讀取最新感測數據</div>
+    <div id="statusText" class="banner-title">載入感測數據中...</div>
+    <div id="statusReason" class="banner-desc">請稍候，正在與雲端同步狀態。</div>
   </div>
 
   <div class="grid">
     <div class="panel">
       <div class="label">預計剩餘天數</div>
-      <div id="remain" class="val">-- 天</div>
-      <div id="elapsed" class="sub">已存放 -- 天</div>
+      <div id="remainDays" class="val">-- 天</div>
+      <div id="elapsedDays" class="sub">已存放 -- 天</div>
     </div>
     <div class="panel">
       <div class="label">目前重量 / 累計失重</div>
       <div id="weight" class="val">-- g</div>
-      <div id="loss" class="sub">累計失重 -- %</div>
+      <div id="lossPct" class="sub">累計失重 -- %</div>
     </div>
     <div class="panel">
       <div class="label">單位氣體變化指標</div>
-      <div id="gas" class="val">--</div>
+      <div id="normGas" class="val">--</div>
       <div class="sub">每 100g 標準化增量</div>
     </div>
     <div class="panel">
@@ -99,17 +110,87 @@
   </div>
 
   <div class="panel">
-    <div class="panel-title">遠端操作（需等保鮮盒 5 秒內接收）</div>
-    <button class="btn-gray"  onclick="sendCmd('tare', '空盒秤盤歸零')">1. 空盒秤盤歸零 (Tare)</button>
-    <button class="btn-green" onclick="sendCmd('start', '放上水果並開始監測')">2. 放上水果並開始監測（鎖定基準）</button>
-    <button class="btn-blue"  onclick="sendCmd('reweigh', '拿走部分水果重新計重')">3. 拿走部分水果（重新計重）</button>
-    <div id="msg" class="msg-box"></div>
-    <div id="debugMeta" class="meta">基準資訊載入中...</div>
+    <div class="panel-title">步驟操作：歸零與鎖定新批次</div>
+    <button id="btnTare"    class="btn-block btn-gray"  onclick="doTare()">1. 空盒秤盤歸零 (Tare)</button>
+    <button id="btnStart"   class="btn-block btn-green" onclick="doStart()">2. 放上水果並開始監測（鎖定氣體/重量基準）</button>
+    <button id="btnReweigh" class="btn-block btn-blue"  onclick="doReweigh()">3. 拿走部分水果（重新計重）</button>
+    <div id="opMsg" class="msg-box"></div>
+    <div class="meta">
+      提示：中途拿走部分水果食用後，請點擊「3. 拿走部分水果（重新計重）」更新剩餘基準重，系統會自動保留已累計失重率；更換全新批次才需重按「2. 開始監測」。
+      <div class="hint-warn">插電後先放空盒靜置預熱至少 15 分鐘。</div>
+    </div>
   </div>
+
+  <div class="panel">
+    <div class="panel-title">存放日期與預計食用天數</div>
+    <div class="meta" style="margin-bottom:4px;">存放開始日期：</div>
+    <input id="startDate" type="date">
+    <div class="meta" style="margin-bottom:4px;">預計食用天數（1～14 天）：</div>
+    <input id="expDays" type="number" min="1" max="14" value="4">
+    <div class="row">
+      <button class="btn-green" onclick="saveConfig()">儲存日期與天數</button>
+      <button class="btn-gray"  onclick="syncRtcNow()">同步手機時間至 DS3231</button>
+    </div>
+    <div id="cfgMsg" class="msg-box"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Wi-Fi 網路設定（2.4GHz）</div>
+    <div id="wifiInfo" class="meta" style="margin-bottom:8px;">讀取 Wi-Fi 狀態中...</div>
+    <input id="wifiSsid" type="text" placeholder="輸入家裡 Wi-Fi 名稱 (SSID)">
+    <input id="wifiPass" type="password" placeholder="輸入 Wi-Fi 密碼">
+    <button class="btn-block btn-blue" onclick="saveWifi()" style="text-align:center;">儲存並重新連線</button>
+    <button id="btnClearWifi" class="btn-block btn-gray" onclick="clearWifi()" style="text-align:center;">清除已存 Wi-Fi（退回本地熱點）</button>
+    <div id="wifiMsg" class="msg-box"></div>
+  </div>
+
+  <details class="panel" style="border:1px dashed #bdbdbd;">
+    <summary style="cursor:pointer;font-weight:700;color:#555;font-size:0.95rem;">DEBUG 除錯與維護區（點擊展開）</summary>
+    <div class="row" style="margin-top:12px;">
+      <button class="btn-gray" onclick="resetR0Only()">僅重設氣體基準 R0（保留重量與失重）</button>
+    </div>
+    <div class="meta" style="font-weight:700;margin:8px 0 6px;">燈號與情境模擬（數值將於門檻以上自動浮動）：</div>
+    <div class="row">
+      <button class="btn-primary" onclick="setSimMode(0)">恢復真實感測</button>
+      <button class="btn-green"   onclick="setSimMode(1)">綠燈：新鮮正常</button>
+      <button style="background:#ed6c02;color:#fff;" onclick="setSimMode(2)">黃燈：氣體偏高</button>
+      <button style="background:#ed6c02;color:#fff;" onclick="setSimMode(3)">黃燈：失重過高</button>
+      <button style="background:#c62828;color:#fff;" onclick="setSimMode(4)">紅燈：氣體+失重超標</button>
+      <button style="background:#c62828;color:#fff;" onclick="setSimMode(5)">紅燈：氣體極高</button>
+      <button style="background:#c62828;color:#fff;" onclick="setSimMode(6)">紅燈：天數到期</button>
+    </div>
+    <div id="debugMsg" class="meta" style="color:#c62828;font-weight:600;margin-bottom:8px;"></div>
+    <div class="meta" id="debugInfo">基準與 RTC 資訊載入中...</div>
+  </details>
 
   <script>
     // ★ 請將下方網址換成你的 Firebase Realtime Database 網址（結尾不要加斜線 /）
-    const FIREBASE_URL = "https://esp32-fruit-default-rtdb.asia-southeast1.firebasedatabase.app/";
+    const FIREBASE_URL = "https://你的專案-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+    let dateInitialized = false;
+    let tareConfirmTimer = null;
+    let startConfirmTimer = null;
+    let clearWifiTimer = null;
+
+    function nowEpochSec() {
+      return Math.floor(Date.now() / 1000);
+    }
+
+    async function sendCloudCmd(cmdStr, msgBoxId, successText) {
+      const box = document.getElementById(msgBoxId);
+      box.innerText = '▶ 正在傳送指令至保鮮盒...';
+      try {
+        const res = await fetch(`${FIREBASE_URL}/cmd.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(cmdStr)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        box.innerText = '▶ ' + successText;
+      } catch (e) {
+        box.innerText = '▶ 指令傳送失敗，請檢查網路或 Firebase 寫入權限。';
+      }
+    }
 
     async function fetchStatus() {
       try {
@@ -117,56 +198,151 @@
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const d = await res.json();
         if (!d) {
-          document.getElementById('syncBar').innerText = '雲端尚無資料，請確認 ESP32-S3 已連網並開始上傳。';
+          document.getElementById('syncBar').innerText = '雲端尚無資料，請確認 ESP32-S3 已連網。';
           return;
         }
 
-        document.getElementById('banner').className = 'banner lv' + (d.level ?? 0);
-        document.getElementById('stText').innerText = d.statusText || '讀取中';
-        document.getElementById('stReason').innerText = d.statusReason || '';
+        const banner = document.getElementById('banner');
+        banner.className = 'banner lv' + (d.level ?? 0);
+        document.getElementById('statusText').innerText = d.statusText || '讀取中';
+        document.getElementById('statusReason').innerText = d.statusReason || '';
 
-        if (d.active || d.simMode > 0) {
-          document.getElementById('remain').innerText = Number(d.remainDays).toFixed(1) + ' 天';
-          document.getElementById('elapsed').innerText = '已存放 ' + Number(d.elapsedDays).toFixed(1) + ' 天';
+        if ((d.active && (d.storageEpoch ?? 0) > 1700000000) || (d.simMode ?? 0) > 0) {
+          document.getElementById('remainDays').innerText = Number(d.remainDays).toFixed(1) + ' 天';
+          document.getElementById('elapsedDays').innerText = '已存放 ' + Number(d.elapsedDays).toFixed(1) + ' 天';
         } else {
-          document.getElementById('remain').innerText = '-- 天';
-          document.getElementById('elapsed').innerText = '尚未開始監測';
+          document.getElementById('remainDays').innerText = '-- 天';
+          document.getElementById('elapsedDays').innerText = '尚未開始監測';
         }
 
-        document.getElementById('weight').innerText = Number(d.weight).toFixed(1) + ' g';
-        document.getElementById('loss').innerText   = '累計失重 ' + Number(d.lossPct).toFixed(2) + ' %';
-        document.getElementById('gas').innerText    = Number(d.normGas).toFixed(3);
-        document.getElementById('temp').innerText   = Number(d.temp).toFixed(1) + ' °C';
-        document.getElementById('hum').innerText    = '濕度 ' + Number(d.hum).toFixed(1) + ' %';
+        document.getElementById('weight').innerText   = Number(d.weight).toFixed(1) + ' g';
+        document.getElementById('lossPct').innerText  = '累計失重 ' + Number(d.lossPct).toFixed(2) + ' %';
+        document.getElementById('normGas').innerText  = Number(d.normGas).toFixed(3);
+        document.getElementById('temp').innerText     = Number(d.temp).toFixed(1) + ' °C';
+        document.getElementById('hum').innerText      = '濕度 ' + Number(d.hum).toFixed(1) + ' %';
+        document.getElementById('wifiInfo').innerText = d.wifiInfo || '已透過雲端連線';
+
+        if (!dateInitialized) {
+          const ep = ((d.storageEpoch ?? 0) > 1700000000) ? d.storageEpoch : nowEpochSec();
+          const dt = new Date(ep * 1000);
+          const yyyy = dt.getFullYear();
+          const mm = String(dt.getMonth() + 1).padStart(2, '0');
+          const dd = String(dt.getDate()).padStart(2, '0');
+          document.getElementById('startDate').value = `${yyyy}-${mm}-${dd}`;
+          document.getElementById('expDays').value = d.expectedDays ?? 4;
+          dateInitialized = true;
+        }
 
         const timeStr = (d.updatedAt && d.updatedAt > 1700000000)
           ? new Date(d.updatedAt * 1000).toLocaleString('zh-TW', { hour12: false })
           : new Date().toLocaleTimeString('zh-TW', { hour12: false });
         document.getElementById('syncBar').innerText = `雲端已同步 ｜ 最後更新：${timeStr}`;
 
-        document.getElementById('debugMeta').innerText =
-          `基準重 W0=${d.w0 ?? '--'}g ｜ R0=${d.r0 ?? '--'}kΩ ｜ Rs=${d.rs ?? '--'}kΩ ｜ 模式=${d.simMode > 0 ? '模擬#' + d.simMode : '真實感測'}`;
+        document.getElementById('debugInfo').innerText =
+          `W0=${d.w0 ?? '--'}g ｜ 累計保留失重=${d.accLoss ?? 0}% ｜ R0=${d.r0 ?? '--'}kΩ ｜ Rs=${d.rs ?? '--'}kΩ\n` +
+          `連續超標(黃/紅)=${d.warnStreak ?? 0}/${d.dangerStreak ?? 0} ｜ DS3231=${d.rtcReady ? '正常' : '未偵測'} ｜ 模式=${(d.simMode ?? 0) === 0 ? '真實' : '模擬#' + d.simMode}`;
       } catch (e) {
-        document.getElementById('syncBar').innerText = '連線失敗，請檢查 Firebase 網址或資料庫權限規則。';
+        document.getElementById('syncBar').innerText = '雲端連線失敗，請檢查 Firebase 網址或權限規則。';
         console.error(e);
       }
     }
 
-    async function sendCmd(action, label) {
-      if (!confirm(`確定要遠端執行「${label}」嗎？`)) return;
-      const box = document.getElementById('msg');
-      box.innerText = `▶ 正在傳送指令「${label}」...`;
-      try {
-        const res = await fetch(`${FIREBASE_URL}/cmd.json`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(action)
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        box.innerText = `▶ 已送出「${label}」，保鮮盒將於 5 秒內執行！`;
-      } catch (e) {
-        box.innerText = '▶ 指令傳送失敗，請檢查網路或 Firebase 寫入權限。';
+    async function doTare() {
+      const btn = document.getElementById('btnTare');
+      const box = document.getElementById('opMsg');
+      if (!tareConfirmTimer) {
+        btn.classList.add('btn-warn');
+        btn.innerText = '⚠️ 確認空盒無物？5 秒內再點一次歸零';
+        box.innerText = '▶ 請確認盒內為空後，於 5 秒內再次點擊確認。';
+        tareConfirmTimer = setTimeout(() => {
+          tareConfirmTimer = null;
+          btn.classList.remove('btn-warn');
+          btn.innerText = '1. 空盒秤盤歸零 (Tare)';
+          box.innerText = '';
+        }, 5000);
+        return;
       }
+      clearTimeout(tareConfirmTimer);
+      tareConfirmTimer = null;
+      btn.classList.remove('btn-warn');
+      btn.innerText = '1. 空盒秤盤歸零 (Tare)';
+      await sendCloudCmd('tare', 'opMsg', '已送出秤盤歸零指令，保鮮盒將於 5 秒內執行！');
+    }
+
+    async function doStart() {
+      const btn = document.getElementById('btnStart');
+      const box = document.getElementById('opMsg');
+      if (!startConfirmTimer) {
+        btn.classList.add('btn-warn');
+        btn.innerText = '⚠️ 確認覆蓋舊基準？5 秒內再點一次開始';
+        box.innerText = '▶ 將鎖定目前重量與氣體為全新批次基準，請 5 秒內再次點擊確認。';
+        startConfirmTimer = setTimeout(() => {
+          startConfirmTimer = null;
+          btn.classList.remove('btn-warn');
+          btn.innerText = '2. 放上水果並開始監測（鎖定氣體/重量基準）';
+          box.innerText = '';
+        }, 5000);
+        return;
+      }
+      clearTimeout(startConfirmTimer);
+      startConfirmTimer = null;
+      btn.classList.remove('btn-warn');
+      btn.innerText = '2. 放上水果並開始監測（鎖定氣體/重量基準）';
+      dateInitialized = false;
+      await sendCloudCmd('start:' + nowEpochSec(), 'opMsg', '已送出開始監測指令，保鮮盒將於 5 秒內鎖定基準！');
+    }
+
+    async function doReweigh() {
+      await sendCloudCmd('reweigh', 'opMsg', '已送出重新計重指令，保鮮盒將於 5 秒內更新基準重！');
+    }
+
+    async function saveConfig() {
+      const dateStr = document.getElementById('startDate').value;
+      const days = document.getElementById('expDays').value || 4;
+      const startEp = dateStr ? Math.floor(new Date(dateStr + 'T00:00:00').getTime() / 1000) : 0;
+      await sendCloudCmd(`config:${startEp}:${days}:${nowEpochSec()}`, 'cfgMsg', '已送出日期與天數設定，保鮮盒將於 5 秒內套用！');
+    }
+
+    async function syncRtcNow() {
+      await sendCloudCmd('sync_rtc:' + nowEpochSec(), 'cfgMsg', '已送出手機時間，保鮮盒將於 5 秒內同步至 DS3231！');
+    }
+
+    async function saveWifi() {
+      const box = document.getElementById('wifiMsg');
+      const ssid = document.getElementById('wifiSsid').value.trim();
+      const pass = document.getElementById('wifiPass').value;
+      if (!ssid) {
+        box.innerText = '▶ 請先輸入 Wi-Fi 名稱 (SSID)';
+        return;
+      }
+      await sendCloudCmd(`wifi:${ssid}|||${pass}`, 'wifiMsg', `已送出 Wi-Fi「${ssid}」，保鮮盒接收後將自動重啟連線！`);
+    }
+
+    async function clearWifi() {
+      const btn = document.getElementById('btnClearWifi');
+      if (!clearWifiTimer) {
+        btn.classList.add('btn-warn');
+        btn.innerText = '⚠️ 確定清除 Wi-Fi？5 秒內再點一次確認';
+        clearWifiTimer = setTimeout(() => {
+          clearWifiTimer = null;
+          btn.classList.remove('btn-warn');
+          btn.innerText = '清除已存 Wi-Fi（退回本地熱點）';
+        }, 5000);
+        return;
+      }
+      clearTimeout(clearWifiTimer);
+      clearWifiTimer = null;
+      btn.classList.remove('btn-warn');
+      btn.innerText = '清除已存 Wi-Fi（退回本地熱點）';
+      await sendCloudCmd('wifi:|||', 'wifiMsg', '已送出清除 Wi-Fi 指令，保鮮盒將重啟並退回本地熱點！');
+    }
+
+    async function resetR0Only() {
+      await sendCloudCmd('reset_r0', 'debugMsg', '已送出單獨重設 R0 指令，保鮮盒將於 5 秒內更新！');
+    }
+
+    async function setSimMode(mode) {
+      await sendCloudCmd('sim:' + mode, 'debugMsg', '已送出切換模擬情境指令（約 5 秒內更新畫面與實體燈號）！');
     }
 
     fetchStatus();
