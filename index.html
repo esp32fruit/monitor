@@ -58,12 +58,11 @@
       cursor: pointer;
       transition: background 0.15s;
     }
-    .btn-block   { width: 100%; margin-bottom: 8px; text-align: left; }
-    .btn-gray    { background: #e8eaed; color: #222; }
-    .btn-green   { background: #2e7d32; color: #fff; }
-    .btn-blue    { background: #1976d2; color: #fff; }
-    .btn-primary { background: #37474f; color: #fff; }
-    .btn-warn    { background: #ed6c02 !important; color: #fff !important; }
+    .btn-block { width: 100%; margin-bottom: 8px; text-align: left; }
+    .btn-gray  { background: #e8eaed; color: #222; }
+    .btn-green { background: #2e7d32; color: #fff; }
+    .btn-blue  { background: #1976d2; color: #fff; }
+    .btn-warn  { background: #ed6c02 !important; color: #fff !important; }
     input[type="text"], input[type="password"], input[type="date"], input[type="number"] {
       width: 100%;
       padding: 10px 12px;
@@ -149,23 +148,13 @@
     <div class="row" style="margin-top:12px;">
       <button class="btn-gray" onclick="resetR0Only()">僅重設氣體基準 R0（保留重量與失重）</button>
     </div>
-    <div class="meta" style="font-weight:700;margin:8px 0 6px;">燈號與情境模擬（數值將於門檻以上自動浮動）：</div>
-    <div class="row">
-      <button class="btn-primary" onclick="setSimMode(0)">恢復真實感測</button>
-      <button class="btn-green"   onclick="setSimMode(1)">綠燈：新鮮正常</button>
-      <button style="background:#ed6c02;color:#fff;" onclick="setSimMode(2)">黃燈：氣體偏高</button>
-      <button style="background:#ed6c02;color:#fff;" onclick="setSimMode(3)">黃燈：失重過高</button>
-      <button style="background:#c62828;color:#fff;" onclick="setSimMode(4)">紅燈：氣體+失重超標</button>
-      <button style="background:#c62828;color:#fff;" onclick="setSimMode(5)">紅燈：氣體極高</button>
-      <button style="background:#c62828;color:#fff;" onclick="setSimMode(6)">紅燈：天數到期</button>
-    </div>
     <div id="debugMsg" class="meta" style="color:#c62828;font-weight:600;margin-bottom:8px;"></div>
     <div class="meta" id="debugInfo">基準與 RTC 資訊載入中...</div>
   </details>
 
   <script>
-    // ★ 請將下方網址換成你的 Firebase Realtime Database 網址（結尾不要加斜線 /）
-    const FIREBASE_URL = "https://esp32-fruit-default-rtdb.asia-southeast1.firebasedatabase.app/";
+    // ★ 確認此網址與 ESP32-S3 程式裡的 FIREBASE_URL 完全一致（結尾不要加斜線 /）
+    const FIREBASE_URL = "https://esp32-fruit-default-rtdb.asia-southeast1.firebasedatabase.app";
 
     let dateInitialized = false;
     let tareConfirmTimer = null;
@@ -207,7 +196,7 @@
         document.getElementById('statusText').innerText = d.statusText || '讀取中';
         document.getElementById('statusReason').innerText = d.statusReason || '';
 
-        if ((d.active && (d.storageEpoch ?? 0) > 1700000000) || (d.simMode ?? 0) > 0) {
+        if (d.active && (d.storageEpoch ?? 0) > 1700000000) {
           document.getElementById('remainDays').innerText = Number(d.remainDays).toFixed(1) + ' 天';
           document.getElementById('elapsedDays').innerText = '已存放 ' + Number(d.elapsedDays).toFixed(1) + ' 天';
         } else {
@@ -240,7 +229,7 @@
 
         document.getElementById('debugInfo').innerText =
           `W0=${d.w0 ?? '--'}g ｜ 累計保留失重=${d.accLoss ?? 0}% ｜ R0=${d.r0 ?? '--'}kΩ ｜ Rs=${d.rs ?? '--'}kΩ\n` +
-          `連續超標(黃/紅)=${d.warnStreak ?? 0}/${d.dangerStreak ?? 0} ｜ DS3231=${d.rtcReady ? '正常' : '未偵測'} ｜ 模式=${(d.simMode ?? 0) === 0 ? '真實' : '模擬#' + d.simMode}`;
+          `連續超標(黃/紅)=${d.warnStreak ?? 0}/${d.dangerStreak ?? 0} ｜ DS3231=${d.rtcReady ? '正常' : '未偵測'}`;
       } catch (e) {
         document.getElementById('syncBar').innerText = '雲端連線失敗，請檢查 Firebase 網址或權限規則。';
         console.error(e);
@@ -339,10 +328,6 @@
 
     async function resetR0Only() {
       await sendCloudCmd('reset_r0', 'debugMsg', '已送出單獨重設 R0 指令，保鮮盒將於 5 秒內更新！');
-    }
-
-    async function setSimMode(mode) {
-      await sendCloudCmd('sim:' + mode, 'debugMsg', '已送出切換模擬情境指令（約 5 秒內更新畫面與實體燈號）！');
     }
 
     fetchStatus();
