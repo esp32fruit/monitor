@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>水果狀態即時監測網頁（雲端版）</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: #f5f6f8;
+      color: #222;
+      margin: 0;
+      padding: 16px;
+      max-width: 520px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    h1 { font-size: 1.45rem; margin: 4px 0 6px; }
+    .sync-bar { font-size: 0.82rem; color: #666; margin-bottom: 12px; }
+    .banner {
+      border-radius: 14px;
+      padding: 16px 18px;
+      color: #fff;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+    .lv0 { background: #2e7d32; }
+    .lv1 { background: #e67e22; }
+    .lv2 { background: #c62828; }
+    .banner-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 6px; }
+    .banner-desc  { font-size: 0.92rem; line-height: 1.45; opacity: 0.95; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .panel {
+      background: #fff;
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+      margin-bottom: 14px;
+    }
+    .grid .panel { margin-bottom: 0; }
+    .label { font-size: 0.85rem; color: #666; }
+    .val   { font-size: 1.65rem; font-weight: 700; margin: 6px 0 4px; color: #111; }
+    .sub   { font-size: 0.82rem; color: #777; }
+    .panel-title { font-size: 1rem; font-weight: 700; margin-bottom: 10px; }
+    button {
+      width: 100%;
+      border: none;
+      border-radius: 9px;
+      padding: 12px 14px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .btn-gray  { background: #e8eaed; color: #222; }
+    .btn-green { background: #2e7d32; color: #fff; }
+    .btn-blue  { background: #1976d2; color: #fff; }
+    .msg-box   { font-size: 0.85rem; color: #1565c0; font-weight: 600; margin-top: 4px; min-height: 1.2em; }
+    .meta      { font-size: 0.82rem; color: #666; line-height: 1.5; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <h1>水果狀態即時監測網頁</h1>
+  <div id="syncBar" class="sync-bar">雲端同步中...</div>
+
+  <div id="banner" class="banner lv0">
+    <div id="stText" class="banner-title">連線雲端中...</div>
+    <div id="stReason" class="banner-desc">正在讀取最新感測數據</div>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <div class="label">預計剩餘天數</div>
+      <div id="remain" class="val">-- 天</div>
+      <div id="elapsed" class="sub">已存放 -- 天</div>
+    </div>
+    <div class="panel">
+      <div class="label">目前重量 / 累計失重</div>
+      <div id="weight" class="val">-- g</div>
+      <div id="loss" class="sub">累計失重 -- %</div>
+    </div>
+    <div class="panel">
+      <div class="label">單位氣體變化指標</div>
+      <div id="gas" class="val">--</div>
+      <div class="sub">每 100g 標準化增量</div>
+    </div>
+    <div class="panel">
+      <div class="label">環境溫濕度 (AHT20)</div>
+      <div id="temp" class="val">-- °C</div>
+      <div id="hum" class="sub">濕度 -- %</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">遠端操作（需等保鮮盒 5 秒內接收）</div>
+    <button class="btn-gray"  onclick="sendCmd('tare', '空盒秤盤歸零')">1. 空盒秤盤歸零 (Tare)</button>
+    <button class="btn-green" onclick="sendCmd('start', '放上水果並開始監測')">2. 放上水果並開始監測（鎖定基準）</button>
+    <button class="btn-blue"  onclick="sendCmd('reweigh', '拿走部分水果重新計重')">3. 拿走部分水果（重新計重）</button>
+    <div id="msg" class="msg-box"></div>
+    <div id="debugMeta" class="meta">基準資訊載入中...</div>
+  </div>
+
+  <script>
+    // ★ 請將下方網址換成你的 Firebase Realtime Database 網址（結尾不要加斜線 /）
+    const FIREBASE_URL = "https://你的專案-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch(`${FIREBASE_URL}/status.json`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const d = await res.json();
+        if (!d) {
+          document.getElementById('syncBar').innerText = '雲端尚無資料，請確認 ESP32-S3 已連網並開始上傳。';
+          return;
+        }
+
+        document.getElementById('banner').className = 'banner lv' + (d.level ?? 0);
+        document.getElementById('stText').innerText = d.statusText || '讀取中';
+        document.getElementById('stReason').innerText = d.statusReason || '';
+
+        if (d.active || d.simMode > 0) {
+          document.getElementById('remain').innerText = Number(d.remainDays).toFixed(1) + ' 天';
+          document.getElementById('elapsed').innerText = '已存放 ' + Number(d.elapsedDays).toFixed(1) + ' 天';
+        } else {
+          document.getElementById('remain').innerText = '-- 天';
+          document.getElementById('elapsed').innerText = '尚未開始監測';
+        }
+
+        document.getElementById('weight').innerText = Number(d.weight).toFixed(1) + ' g';
+        document.getElementById('loss').innerText   = '累計失重 ' + Number(d.lossPct).toFixed(2) + ' %';
+        document.getElementById('gas').innerText    = Number(d.normGas).toFixed(3);
+        document.getElementById('temp').innerText   = Number(d.temp).toFixed(1) + ' °C';
+        document.getElementById('hum').innerText    = '濕度 ' + Number(d.hum).toFixed(1) + ' %';
+
+        const timeStr = (d.updatedAt && d.updatedAt > 1700000000)
+          ? new Date(d.updatedAt * 1000).toLocaleString('zh-TW', { hour12: false })
+          : new Date().toLocaleTimeString('zh-TW', { hour12: false });
+        document.getElementById('syncBar').innerText = `雲端已同步 ｜ 最後更新：${timeStr}`;
+
+        document.getElementById('debugMeta').innerText =
+          `基準重 W0=${d.w0 ?? '--'}g ｜ R0=${d.r0 ?? '--'}kΩ ｜ Rs=${d.rs ?? '--'}kΩ ｜ 模式=${d.simMode > 0 ? '模擬#' + d.simMode : '真實感測'}`;
+      } catch (e) {
+        document.getElementById('syncBar').innerText = '連線失敗，請檢查 Firebase 網址或資料庫權限規則。';
+        console.error(e);
+      }
+    }
+
+    async function sendCmd(action, label) {
+      if (!confirm(`確定要遠端執行「${label}」嗎？`)) return;
+      const box = document.getElementById('msg');
+      box.innerText = `▶ 正在傳送指令「${label}」...`;
+      try {
+        const res = await fetch(`${FIREBASE_URL}/cmd.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(action)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        box.innerText = `▶ 已送出「${label}」，保鮮盒將於 5 秒內執行！`;
+      } catch (e) {
+        box.innerText = '▶ 指令傳送失敗，請檢查網路或 Firebase 寫入權限。';
+      }
+    }
+
+    fetchStatus();
+    setInterval(fetchStatus, 3000);
+  </script>
+</body>
+</html>
