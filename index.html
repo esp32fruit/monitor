@@ -1,4 +1,3 @@
-<!--sim -->
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
@@ -59,13 +58,12 @@
       cursor: pointer;
       transition: background 0.15s;
     }
-    .btn-block   { width: 100%; margin-bottom: 8px; text-align: left; }
-    .btn-gray    { background: #e8eaed; color: #222; }
-    .btn-green   { background: #2e7d32; color: #fff; }
-    .btn-blue    { background: #1976d2; color: #fff; }
-    .btn-primary { background: #37474f; color: #fff; }
-    .btn-warn    { background: #ed6c02 !important; color: #fff !important; }
-    input[type="text"], input[type="password"], input[type="date"], input[type="number"] {
+    .btn-block { width: 100%; margin-bottom: 8px; text-align: left; }
+    .btn-gray  { background: #e8eaed; color: #222; }
+    .btn-green { background: #2e7d32; color: #fff; }
+    .btn-blue  { background: #1976d2; color: #fff; }
+    .btn-warn  { background: #ed6c02 !important; color: #fff !important; }
+    input[type="date"], input[type="number"] {
       width: 100%;
       padding: 10px 12px;
       border: 1px solid #d0d7de;
@@ -136,29 +134,14 @@
   </div>
 
   <div class="panel">
-    <div class="panel-title">Wi-Fi 網路設定（2.4GHz）</div>
-    <div id="wifiInfo" class="meta" style="margin-bottom:8px;">讀取 Wi-Fi 狀態中...</div>
-    <input id="wifiSsid" type="text" placeholder="輸入家裡 Wi-Fi 名稱 (SSID)">
-    <input id="wifiPass" type="password" placeholder="輸入 Wi-Fi 密碼">
-    <button class="btn-block btn-blue" onclick="saveWifi()" style="text-align:center;">儲存並重新連線</button>
-    <button id="btnClearWifi" class="btn-block btn-gray" onclick="clearWifi()" style="text-align:center;">清除已存 Wi-Fi（退回本地熱點）</button>
-    <div id="wifiMsg" class="msg-box"></div>
+    <div class="panel-title">Wi-Fi 連線狀態</div>
+    <div id="wifiInfo" class="meta">讀取 Wi-Fi 狀態中...</div>
   </div>
 
   <details class="panel" style="border:1px dashed #bdbdbd;">
     <summary style="cursor:pointer;font-weight:700;color:#555;font-size:0.95rem;">DEBUG 除錯與維護區（點擊展開）</summary>
     <div class="row" style="margin-top:12px;">
       <button class="btn-gray" onclick="resetR0Only()">僅重設氣體基準 R0（保留重量與失重）</button>
-    </div>
-    <div class="meta" style="font-weight:700;margin:8px 0 6px;">燈號與情境模擬（數值將於門檻以上自動浮動）：</div>
-    <div class="row">
-      <button class="btn-primary" onclick="setSimMode(0)">恢復真實感測</button>
-      <button class="btn-green"   onclick="setSimMode(1)">綠燈：新鮮正常</button>
-      <button style="background:#ed6c02;color:#fff;" onclick="setSimMode(2)">黃燈：氣體偏高</button>
-      <button style="background:#ed6c02;color:#fff;" onclick="setSimMode(3)">黃燈：失重過高</button>
-      <button style="background:#c62828;color:#fff;" onclick="setSimMode(4)">紅燈：氣體+失重超標</button>
-      <button style="background:#c62828;color:#fff;" onclick="setSimMode(5)">紅燈：氣體極高</button>
-      <button style="background:#c62828;color:#fff;" onclick="setSimMode(6)">紅燈：天數到期</button>
     </div>
     <div id="debugMsg" class="meta" style="color:#c62828;font-weight:600;margin-bottom:8px;"></div>
     <div class="meta" id="debugInfo">基準與 RTC 資訊載入中...</div>
@@ -171,7 +154,6 @@
     let dateInitialized = false;
     let tareConfirmTimer = null;
     let startConfirmTimer = null;
-    let clearWifiTimer = null;
 
     function nowEpochSec() {
       return Math.floor(Date.now() / 1000);
@@ -208,7 +190,7 @@
         document.getElementById('statusText').innerText = d.statusText || '讀取中';
         document.getElementById('statusReason').innerText = d.statusReason || '';
 
-        if ((d.active && (d.storageEpoch ?? 0) > 1700000000) || (d.simMode ?? 0) > 0) {
+        if (d.active && (d.storageEpoch ?? 0) > 1700000000) {
           document.getElementById('remainDays').innerText = Number(d.remainDays).toFixed(1) + ' 天';
           document.getElementById('elapsedDays').innerText = '已存放 ' + Number(d.elapsedDays).toFixed(1) + ' 天';
         } else {
@@ -216,12 +198,14 @@
           document.getElementById('elapsedDays').innerText = '尚未開始監測';
         }
 
-        document.getElementById('weight').innerText   = Number(d.weight).toFixed(1) + ' g';
-        document.getElementById('lossPct').innerText  = '累計失重 ' + Number(d.lossPct).toFixed(2) + ' %';
-        document.getElementById('normGas').innerText  = Number(d.normGas).toFixed(3);
-        document.getElementById('temp').innerText     = Number(d.temp).toFixed(1) + ' °C';
-        document.getElementById('hum').innerText      = '濕度 ' + Number(d.hum).toFixed(1) + ' %';
-        document.getElementById('wifiInfo').innerText = d.wifiInfo || '已透過雲端連線';
+        document.getElementById('weight').innerText  = Number(d.weight).toFixed(1) + ' g';
+        document.getElementById('lossPct').innerText = '累計失重 ' + Number(d.lossPct).toFixed(2) + ' %';
+        document.getElementById('normGas').innerText = Number(d.normGas).toFixed(3);
+        document.getElementById('temp').innerText    = Number(d.temp).toFixed(1) + ' °C';
+        document.getElementById('hum').innerText     = '濕度 ' + Number(d.hum).toFixed(1) + ' %';
+
+        const rawWifi = d.wifiInfo || '已透過雲端連線';
+        document.getElementById('wifiInfo').innerText = rawWifi.replace(/\s*｜\s*http:\/\/fruit\.local/i, '');
 
         if (!dateInitialized) {
           const ep = ((d.storageEpoch ?? 0) > 1700000000) ? d.storageEpoch : nowEpochSec();
@@ -241,7 +225,7 @@
 
         document.getElementById('debugInfo').innerText =
           `W0=${d.w0 ?? '--'}g ｜ 累計保留失重=${d.accLoss ?? 0}% ｜ R0=${d.r0 ?? '--'}kΩ ｜ Rs=${d.rs ?? '--'}kΩ\n` +
-          `連續超標(黃/紅)=${d.warnStreak ?? 0}/${d.dangerStreak ?? 0} ｜ DS3231=${d.rtcReady ? '正常' : '未偵測'} ｜ 模式=${(d.simMode ?? 0) === 0 ? '真實' : '模擬#' + d.simMode}`;
+          `連續超標(黃/紅)=${d.warnStreak ?? 0}/${d.dangerStreak ?? 0} ｜ DS3231=${d.rtcReady ? '正常' : '未偵測'}`;
       } catch (e) {
         document.getElementById('syncBar').innerText = '雲端連線失敗，請檢查 Firebase 網址或權限規則。';
         console.error(e);
@@ -308,42 +292,8 @@
       await sendCloudCmd('sync_rtc:' + nowEpochSec(), 'cfgMsg', '已送出手機時間，保鮮盒將於 5 秒內同步至 DS3231！');
     }
 
-    async function saveWifi() {
-      const box = document.getElementById('wifiMsg');
-      const ssid = document.getElementById('wifiSsid').value.trim();
-      const pass = document.getElementById('wifiPass').value;
-      if (!ssid) {
-        box.innerText = '▶ 請先輸入 Wi-Fi 名稱 (SSID)';
-        return;
-      }
-      await sendCloudCmd(`wifi:${ssid}|||${pass}`, 'wifiMsg', `已送出 Wi-Fi「${ssid}」，保鮮盒接收後將自動重啟連線！`);
-    }
-
-    async function clearWifi() {
-      const btn = document.getElementById('btnClearWifi');
-      if (!clearWifiTimer) {
-        btn.classList.add('btn-warn');
-        btn.innerText = '⚠️ 確定清除 Wi-Fi？5 秒內再點一次確認';
-        clearWifiTimer = setTimeout(() => {
-          clearWifiTimer = null;
-          btn.classList.remove('btn-warn');
-          btn.innerText = '清除已存 Wi-Fi（退回本地熱點）';
-        }, 5000);
-        return;
-      }
-      clearTimeout(clearWifiTimer);
-      clearWifiTimer = null;
-      btn.classList.remove('btn-warn');
-      btn.innerText = '清除已存 Wi-Fi（退回本地熱點）';
-      await sendCloudCmd('wifi:|||', 'wifiMsg', '已送出清除 Wi-Fi 指令，保鮮盒將重啟並退回本地熱點！');
-    }
-
     async function resetR0Only() {
       await sendCloudCmd('reset_r0', 'debugMsg', '已送出單獨重設 R0 指令，保鮮盒將於 5 秒內更新！');
-    }
-
-    async function setSimMode(mode) {
-      await sendCloudCmd('sim:' + mode, 'debugMsg', '已送出切換模擬情境指令（約 5 秒內更新畫面與實體燈號）！');
     }
 
     fetchStatus();
